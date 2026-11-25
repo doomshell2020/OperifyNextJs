@@ -7,6 +7,8 @@ import { PurchaseOrderHoverData } from '../services/purchaseOrder.service';
 import { StatusBadge } from './dashboard/StatusBadge';
 import { Eye, Edit3, Printer, Download, Copy, Check, Loader, Phone, Mail, User, AlertCircle } from 'lucide-react';
 import { formatDate } from '../utils/dateFormatter';
+import { openPurchaseOrderPdf } from '../services/purchaseOrderPdf.service';
+import toast from 'react-hot-toast';
 
 interface PurchaseOrderHoverCardProps {
   data?: PurchaseOrderHoverData;
@@ -142,7 +144,7 @@ export const PurchaseOrderHoverCard: React.FC<PurchaseOrderHoverCardProps> = ({
 
 
         {canAction('purchaseorder','view') && <button
-          onClick={() => window.open(`/purchase-orders/${data.id}/pdf`, '_blank')}
+          onClick={() => { void openPurchaseOrderPdf(data.id).catch(() => toast.error('Unable to open purchase order PDF. Please retry and allow popups.')); }}
           className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-700 hover:text-slate-900 transition cursor-pointer text-[10px] font-bold uppercase tracking-wider"
         >
           <Download className="w-3.5 h-3.5" />

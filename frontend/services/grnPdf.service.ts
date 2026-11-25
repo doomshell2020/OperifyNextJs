@@ -1,4 +1,5 @@
 import apiClient from './apiClient';
+import { openPdfWithLoader } from './pdf.service';
 
 async function getPdf(id: string | number): Promise<Blob> {
   const response = await apiClient.get<Blob>(`/grn/${encodeURIComponent(id)}/pdf`, {
@@ -10,20 +11,11 @@ async function getPdf(id: string | number): Promise<Blob> {
 
 export const grnPdfService = {
   openGrnPdf: async (id: string | number) => {
-    const pdfWindow = window.open('about:blank', '_blank');
-    if (!pdfWindow) throw new Error('Allow popups to open the GRN PDF.');
-    pdfWindow.opener = null;
-    pdfWindow.document.title = 'GRN PDF';
-    pdfWindow.document.body.textContent = 'Generating GRN PDF…';
-    try {
-      const blob = await getPdf(id);
-      if (pdfWindow.closed) return;
-      const url = URL.createObjectURL(blob);
-      pdfWindow.location.replace(url);
-      const cleanup = window.setInterval(() => {
-        if (pdfWindow.closed) { URL.revokeObjectURL(url); window.clearInterval(cleanup); }
-      }, 10000);
-    } catch (error) { pdfWindow.close(); throw error; }
+    await openPdfWithLoader({
+      title: 'GRN PDF',
+      loadingMessage: 'Generating GRN PDF…',
+      fetchBlob: () => getPdf(id),
+    });
   },
   downloadGrnPdf: async (id: string | number) => {
     try {
@@ -36,7 +28,7 @@ export const grnPdfService = {
       link.click();
       link.parentNode?.removeChild(link);
       window.setTimeout(() => window.URL.revokeObjectURL(url), 60000);
-      
+
       return true;
     } catch (error) {
       console.error('Error downloading GRN PDF:', error);

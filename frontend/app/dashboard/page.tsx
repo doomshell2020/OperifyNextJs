@@ -1,22 +1,21 @@
 'use client';
 import { formatQty } from '@/utils/formatters';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useLegacyActionAccess } from '@/components/ui/useLegacyActionAccess';
+import { usePermission } from '@/contexts/PermissionContext';
 import Link from 'next/link';
 import { useDashboard } from '../../hooks/useDashboard';
-import { openPurchaseOrderPdf } from '../../services/purchaseOrderPdf.service';
 import { ChartItem } from '../../services/dashboard.service';
 import { formatContractDate } from '../../utils/dateFormatter';
-import toast from 'react-hot-toast';
+import { PurchaseOrderDetailsModal } from '@/components/dashboard/PurchaseOrderDetailsModal';
+import { ContractDetailsModal } from '@/components/dashboard/ContractDetailsModal';
+import { GrnDetailsModal } from '@/components/GrnDetailsModal';
 import styles from './overview.module.css';
 
 const date = (value?: string) => value ? formatContractDate(value) : '-';
 const amount = (value: number) => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const text = (value?: string | number) => value ?? '-';
-function openPdf(id: number) {
-  void openPurchaseOrderPdf(id).catch(() => toast.error('Unable to open purchase order PDF. Please retry and allow popups.'));
-}
 
 function Table({ title, headers, rows }: { title: string; headers: string[]; rows: React.ReactNode[][] }) {
   const widths = title.includes('Purchase Order') ? [7, 9, 23, 33, 8, 11, 9] : title.includes('Production Orders') ? [6, 10, 29, 29, 10, 10, 6] : title.includes('Maintenance') ? [10, 20, 15, 7, 12, 12, 12, 12] : undefined;
@@ -59,9 +58,23 @@ function Pie({ title, data, colors }: { title: string; data: ChartItem[]; colors
 
 export default function DashboardPage() {
   const canAction = useLegacyActionAccess();
+  const { hasPermission } = usePermission();
+  const [viewPoId, setViewPoId] = useState<number | null>(null);
+  const [viewContractId, setViewContractId] = useState<number | null>(null);
+  const [viewGrnId, setViewGrnId] = useState<number | null>(null);
   const { summary, charts, latestPo, latestProduction, latestMaintenance, latestInspection, latestGrn, isLoading, isError, refetchAll } = useDashboard();
   if (isLoading) return <div className={styles.loading} role="status">Loading overview…</div>;
   if (isError) return <div className={styles.loading} role="alert">Unable to load the overview. <button onClick={refetchAll}>Retry</button></div>;
+  const canViewPoDetails = canAction('purchaseorder', 'viewpodetail') || canAction('purchaseorder', 'index') || canAction('purchaseorder', 'view') || hasPermission('purchaseorder:view');
+  const canViewContractDetails = canAction('production', 'viewcontractdetail') || canAction('production', 'viewcontractdetailspdf') || canAction('production', 'index') || canAction('contracts', 'index') || hasPermission('contract:view');
+  const canViewGrnDetails = canAction('goodsreceived', 'viewgrndetail') || canAction('goodsreceived', 'index') || canAction('goodsreceived', 'view');
+  const renderContractLink = (contractId?: number, contractName?: string, contractNumber?: string | number) => {
+    if (!contractId) return '-';
+    const label = `${contractName || contractId}(${contractNumber || contractId})`;
+    return canViewContractDetails
+      ? <button key={contractId} onClick={() => setViewContractId(contractId)} aria-label={`View contract details ${label}`}>{label}</button>
+      : label;
+  };
   const cards = [
     { label: 'Contract', stats: summary?.contracts, color: '#345969' },
     { label: 'Purchase Order', stats: summary?.purchaseOrders, color: '#cf850c' },
@@ -70,43 +83,49 @@ export default function DashboardPage() {
     { label: 'Maintenance', stats: summary?.maintenance, color: '#298451' },
   ];
   const year = new Date().getFullYear();
-  return <div className={styles.overview}>
-    <div className={styles.heading}><h1>Overview</h1><span><Link href="/dashboard">⌂ Home</Link> &gt; Overview</span></div>
-    <main className={styles.panel}>
-      <div className={styles.cards}>{cards.map(({ label, stats, color }) => <section key={label} style={{ background: color }}>
-        <h2>{label}({stats?.total ?? 0})</h2>
-        <div><p>Today - {stats?.today ?? 0}</p><p>This Week - {stats?.week ?? 0}</p><p>This Month - {stats?.month ?? 0}</p></div>
-      </section>)}</div>
-      <div className={styles.wideRow}>
-        <Table title="Last Five Purchase Order Request" headers={['PO Id', 'Generated Date', 'Vendor', 'Contact/Email', 'Quantity', 'Total Amount (INR)', 'Delivery Date']} rows={(latestPo || []).map(r => [
-          canAction('purchaseorder','view') ? <button key={r.id} onClick={() => openPdf(r.id)} aria-label={`Open purchase order PDF ${r.po_no}`}>{r.po_no}{Number(r.is_revised) > 0 ? ` R-${r.is_revised}` : ''}</button> : text(r.po_no), date(r.date), r.vendor_name,
-          <React.Fragment key="contact">{text(r.contact_no)}<br />{r.email}</React.Fragment>, formatQty(r.total_qty), amount(r.amount), date(r.delivery_date)
-        ])} />
-        <Pie title="Total Purchase Orders" data={charts?.purchaseOrder || []} colors={['#198754', '#2c5796', '#e52e46']} />
-      </div>
-      <div className={styles.productionRow}>
-        <Pie title="Total Production Orders" data={charts?.production || []} colors={['#207748', '#e52e46', '#e5e5e5']} />
-        <Table title="Last Five Production Orders" headers={['PO No.', 'Date Created', 'Contract Name', 'Product', 'Start Date', 'End Date', 'Planned Qty']} rows={(latestProduction || []).map(r => [
-          text(r.po_no), date(r.date), r.contract_id ? <Link key={r.id} href={`/dashboard/production/viewcontractdetailspdf/${r.contract_id}`}>{r.contract_name || r.contract_id}({r.contract_number || r.contract_id})</Link> : '-',
-          text(r.product_name), date(r.start_date), date(r.end_date), formatQty(r.plan_qty)
-        ])} />
-      </div>
-      <div className={styles.wideRow}>
-        <Table title="Last Five Maintenance Request" headers={['Date', 'Machine Name', 'Type Of Breakdown', 'Time(Hrs)', 'Assigned To', 'Shift Incharge', 'Maintenance Incharge', 'Production Head']} rows={(latestMaintenance || []).map(r => [
-          date(r.date), r.machine_name, r.breakdown_type, text(r.total_time), text(r.assigned_to), text(r.shift_incharge), text(r.maintenance_incharge), text(r.production_head)
-        ])} />
-        <Pie title="Total Maintenance" data={charts?.maintenance || []} colors={['#c8174f', '#00adb1', '#345969']} />
-      </div>
-      <div className={styles.bottomRow}>
-        <Table title="Last Five Inspection" headers={['S.No', 'Contract Name', 'Name', 'Inspection Date']} rows={(latestInspection || []).map((r, i) => [
-          i + 1, r.contract_id ? <Link key={r.id} href={`/dashboard/production/viewcontractdetailspdf/${r.contract_id}`}>{r.contract_name || r.contract_id}({r.contract_number || r.contract_id})</Link> : text(r.work_order_no), r.name, date(r.date)
-        ])} />
-        <Table title="Last Five GRN(Goods Received) Request" headers={['GRN No.', 'PO Id', 'G.R.N. Inward Date', 'Bill Date', 'Supplier', 'Total Amount (INR)']} rows={(latestGrn || []).map(r => [
-          <Link key={r.id} href={`/dashboard/purchase/grn/view/${r.id}`}>{r.id}</Link>,
-          <Link key="po" href={`/dashboard/purchase/orders?po_number=${encodeURIComponent(r.po_no)}`}>{r.po_no}</Link>, date(r.date), date(r.bill_date), r.vendor_name, amount(r.amount)
-        ])} />
-      </div>
-    </main>
-    <footer>Copyright © {year}-{year + 1} <span>All Rights Reserved by Doomshell</span></footer>
-  </div>;
+  return <>
+    <div className={styles.overview}>
+      <div className={styles.heading}><h1>Overview</h1><span><Link href="/dashboard">⌂ Home</Link> &gt; Overview</span></div>
+      <main className={styles.panel}>
+        <div className={styles.cards}>{cards.map(({ label, stats, color }) => <section key={label} style={{ background: color }}>
+          <h2>{label}({stats?.total ?? 0})</h2>
+          <div><p>Today - {stats?.today ?? 0}</p><p>This Week - {stats?.week ?? 0}</p><p>This Month - {stats?.month ?? 0}</p></div>
+        </section>)}</div>
+        <div className={styles.wideRow}>
+          <Table title="Last Five Purchase Order Request" headers={['PO Id', 'Generated Date', 'Vendor', 'Contact/Email', 'Quantity', 'Total Amount (INR)', 'Delivery Date']} rows={(latestPo || []).map(r => [
+            canViewPoDetails ? <button key={r.id} onClick={() => setViewPoId(r.id)} aria-label={`View purchase order details ${r.po_no}`}>{r.po_no}{Number(r.is_revised) > 0 ? ` R-${r.is_revised}` : ''}</button> : text(r.po_no), date(r.date), r.vendor_name,
+            <React.Fragment key="contact">{text(r.contact_no)}<br />{r.email}</React.Fragment>, formatQty(r.total_qty), amount(r.amount), date(r.delivery_date)
+          ])} />
+          <Pie title="Total Purchase Orders" data={charts?.purchaseOrder || []} colors={['#198754', '#2c5796', '#e52e46']} />
+        </div>
+        <div className={styles.productionRow}>
+          <Pie title="Total Production Orders" data={charts?.production || []} colors={['#207748', '#e52e46', '#e5e5e5']} />
+          <Table title="Last Five Production Orders" headers={['PO No.', 'Date Created', 'Contract Name', 'Product', 'Start Date', 'End Date', 'Planned Qty']} rows={(latestProduction || []).map(r => [
+            text(r.po_no), date(r.date), renderContractLink(r.contract_id, r.contract_name, r.contract_number),
+            text(r.product_name), date(r.start_date), date(r.end_date), formatQty(r.plan_qty)
+          ])} />
+        </div>
+        <div className={styles.wideRow}>
+          <Table title="Last Five Maintenance Request" headers={['Date', 'Machine Name', 'Type Of Breakdown', 'Time(Hrs)', 'Assigned To', 'Shift Incharge', 'Maintenance Incharge', 'Production Head']} rows={(latestMaintenance || []).map(r => [
+            date(r.date), r.machine_name, r.breakdown_type, text(r.total_time), text(r.assigned_to), text(r.shift_incharge), text(r.maintenance_incharge), text(r.production_head)
+          ])} />
+          <Pie title="Total Maintenance" data={charts?.maintenance || []} colors={['#c8174f', '#00adb1', '#345969']} />
+        </div>
+        <div className={styles.bottomRow}>
+          <Table title="Last Five Inspection" headers={['S.No', 'Contract Name', 'Name', 'Inspection Date']} rows={(latestInspection || []).map((r, i) => [
+            i + 1, r.contract_id ? renderContractLink(r.contract_id, r.contract_name, r.contract_number) : text(r.work_order_no), r.name, date(r.date)
+          ])} />
+          <Table title="Last Five GRN(Goods Received) Request" headers={['GRN No.', 'PO Id', 'G.R.N. Inward Date', 'Bill Date', 'Supplier', 'Total Amount (INR)']} rows={(latestGrn || []).map(r => [
+            canViewGrnDetails ? <button key={r.id} onClick={() => setViewGrnId(r.id)} aria-label={`View GRN details ${r.id}`}>{r.id}</button> : r.id,
+            r.po_id && (canViewPoDetails || canAction('goodsreceived', 'index')) ? <button key="po" onClick={() => setViewPoId(r.po_id!)} aria-label={`View purchase order details ${r.po_no}`}>{r.po_no}</button> : text(r.po_no),
+            date(r.date), date(r.bill_date), r.vendor_name, amount(r.amount)
+          ])} />
+        </div>
+      </main>
+      <footer>Copyright © {year}-{year + 1} <span>All Rights Reserved by Doomshell</span></footer>
+    </div>
+    {viewPoId !== null && <PurchaseOrderDetailsModal poId={viewPoId} onClose={() => setViewPoId(null)} />}
+    {viewContractId !== null && <ContractDetailsModal contractId={viewContractId} onClose={() => setViewContractId(null)} />}
+    {viewGrnId !== null && <GrnDetailsModal id={viewGrnId} isOpen={true} onClose={() => setViewGrnId(null)} />}
+  </>;
 }

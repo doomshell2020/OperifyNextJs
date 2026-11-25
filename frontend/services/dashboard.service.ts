@@ -91,6 +91,7 @@ export interface InspectionRecord {
 
 export interface GrnRecord {
   id: number;
+  po_id?: number | null;
   po_no: string;
   bill_no: string;
   date: string;

@@ -62,18 +62,30 @@ export function PurchaseOrderDetailsModal({ poId, onClose }: PurchaseOrderDetail
     <div className="fixed inset-0 z-[10000] flex justify-center items-start overflow-y-auto bg-black/40 pt-10 pb-10 font-sans text-[14px]" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-white rounded w-[95%] max-w-[900px] shadow-lg relative p-4 pb-8">
         
-        <button onClick={onClose} className="absolute top-2 right-2 text-gray-500 hover:text-gray-800 bg-gray-100 rounded p-1">
-          <X className="w-5 h-5" />
-        </button>
+                <div className="flex items-center justify-end gap-2 mb-3">
+          {canPrint && (
+            <button
+              type="button"
+              onClick={() => { void openPurchaseOrderPdf(po.id, 'details').catch(() => toast.error('Unable to open purchase order PDF. Please retry and allow popups.')); }}
+              className="inline-flex items-center gap-1.5 bg-[#00a65a] hover:bg-[#008d4c] text-white px-4 py-1.5 rounded text-[14px] font-medium cursor-pointer"
+              style={{ textDecoration: 'none' }}
+            >
+              <Printer className="w-4 h-4" /> Print
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="Close purchase order details"
+            onClick={onClose}
+            className="inline-flex items-center justify-center text-gray-500 hover:text-gray-800 bg-gray-100 hover:bg-gray-200 rounded p-1.5 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
         <div className="tableContainer" style={{ border: '1px solid #ccc', padding: '15px' }}>
           
-          {canPrint && <button type="button"
-             onClick={() => { void openPurchaseOrderPdf(po.id, 'details').catch(() => toast.error('Unable to open purchase order PDF. Please retry and allow popups.')); }}
-             className="float-right bg-[#00a65a] hover:bg-[#008d4c] text-white px-[20px] py-[6px] rounded text-[14px] flex items-center gap-1.5 mt-2"
-             style={{ textDecoration: 'none' }}>
-            <Printer className="w-4 h-4" /> Print
-          </button>}
+
 
           <div className="tableHeader">
             <p style={{ textAlign: 'center', fontSize: '15px', marginBottom: '5px' }}><b>Purchase Order Details</b></p>

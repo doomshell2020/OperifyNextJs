@@ -180,20 +180,15 @@ class DashboardRepository {
   }
 
   async getLatestGrn(dbPool) {
-    const { st_goodsreceive, vendors } = dbPool.models;
-    if (!st_goodsreceive.associations.vendor) {
-      st_goodsreceive.belongsTo(vendors, { foreignKey: 'vendor_id', as: 'vendor' });
-    }
-    return await st_goodsreceive.findAll({
-      attributes: [
-        'id', ['purchaseorder_id', 'po_no'], 'bill_no', 'bill_date', ['inwarddate', 'date'],
-        ['total_amt', 'amount'], 'status', [col('vendor.name'), 'vendor_name']
-      ],
-      include: [{ model: vendors, as: 'vendor', attributes: [] }],
-      order: [['inwarddate', 'DESC'], ['id', 'DESC']],
-      limit: 5,
-      raw: true
-    });
+    return dbPool.query(`
+      SELECT g.id, g.purchaseorder_id AS po_no, g.bill_no, g.bill_date, g.inwarddate AS date,
+        g.total_amt AS amount, g.status, v.name AS vendor_name,
+        (SELECT p.id FROM st_purchaseorder p WHERE p.purchaseorder_id = g.purchaseorder_id AND p.status != 'N' ORDER BY p.id DESC LIMIT 1) AS po_id
+      FROM st_goodsreceive g
+      LEFT JOIN vendors v ON g.vendor_id = v.id
+      ORDER BY g.inwarddate DESC, g.id DESC
+      LIMIT 5
+    `, { type: QueryTypes.SELECT });
   }
 }
 

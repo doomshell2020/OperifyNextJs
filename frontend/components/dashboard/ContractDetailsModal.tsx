@@ -30,28 +30,31 @@ export function ContractDetailsModal({ contractId, onClose }: ContractDetailsMod
     <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="bg-white border border-slate-200 shadow-2xl rounded-2xl max-w-[900px] w-full p-6 flex flex-col relative overflow-hidden animate-in zoom-in-95 duration-200 max-h-[90vh]">
         
-        {/* Top Close Control */}
-        <div className="absolute top-4 right-4 z-10 flex gap-2">
-          {details && (canAction('production','viewcontractdetail') || canAction('production','viewcontractdetailspdf')) && (
+        {/* Modal Header */}
+        <div className="flex items-center justify-between gap-4 pb-3 mb-3 border-b border-slate-200 print:hidden">
+          <h2 className="font-bold text-lg text-black">Contract Details</h2>
+          <div className="flex items-center gap-2">
+            {details && (canAction('production','viewcontractdetail') || canAction('production','viewcontractdetailspdf')) && (
+              <button
+                type="button"
+                onClick={() => {
+                  void openModulePdf(`/contracts/${contractId}/pdf`);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-blue-500 hover:bg-blue-600 text-white rounded font-bold shadow-sm transition cursor-pointer text-sm"
+              >
+                <Printer className="w-4 h-4" />
+                Print PDF
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => {
-                void openModulePdf(`/contracts/${contractId}/pdf`);
-              }}
-              className="flex items-center gap-1.5 px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded font-bold shadow-sm transition cursor-pointer print:hidden text-sm"
+              aria-label="Close contract details"
+              onClick={onClose}
+              className="inline-flex items-center justify-center p-2 text-slate-500 hover:text-slate-700 bg-white border border-slate-200 rounded transition cursor-pointer shadow-sm"
             >
-              <Printer className="w-4 h-4" />
-              Print PDF
+              <X className="w-4 h-4" />
             </button>
-          )}
-          <button
-            type="button"
-            aria-label="Close contract details"
-            onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-700 bg-white border border-slate-200 rounded transition cursor-pointer print:hidden shadow-sm"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          </div>
         </div>
 
         {/* Details Loader / Errors */}
@@ -68,7 +71,6 @@ export function ContractDetailsModal({ contractId, onClose }: ContractDetailsMod
         ) : (
           <div className="flex-1 flex flex-col overflow-y-auto space-y-6 select-text pr-2 print:p-0 print:overflow-visible">
             
-            <h2 className="text-center font-bold text-lg text-black mt-2">Contract Details</h2>
             {canAction('contracts','viewreverse') && <button className="text-cyan-700 underline text-sm self-start" onClick={()=>setShowReverseCost(true)}>Reverse expenditure details</button>}
 
             {/* Header Information Grid */}
