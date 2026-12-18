@@ -31,7 +31,8 @@ export default function AdminProfilePage() {
     ifsc: '',
     address: '',
     company_number: '',
-    alias: ''
+    alias: '',
+    show_job_work: 'Y'
   });
 
   useEffect(() => {
@@ -67,7 +68,8 @@ export default function AdminProfilePage() {
             ifsc: p.ifsc || '',
             address: p.address || '',
             company_number: p.affiliation_no || '', // mapped from affiliation_no
-            alias: p.alias || ''
+            alias: p.alias || '',
+            show_job_work: p.show_job_work === 'N' ? 'N' : 'Y'
           });
         }
       })
@@ -118,6 +120,7 @@ export default function AdminProfilePage() {
       }
 
       setSuccess('Profile updated successfully!');
+      window.dispatchEvent(new Event('operify:profile-updated'));
       
     } catch (err: any) {
       setError(err.response?.data?.message || 'An error occurred during update.');
@@ -269,6 +272,34 @@ export default function AdminProfilePage() {
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Alias</label>
               <input type="text" name="alias" value={profileData.alias} onChange={handleInputChange} className="w-full p-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none transition-all" />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Job Work Module</label>
+              <div className="flex items-center gap-6 pt-2.5">
+                <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="show_job_work"
+                    value="Y"
+                    checked={profileData.show_job_work !== 'N'}
+                    onChange={handleInputChange}
+                    className="accent-cyan-600"
+                  />
+                  Show
+                </label>
+                <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="show_job_work"
+                    value="N"
+                    checked={profileData.show_job_work === 'N'}
+                    onChange={handleInputChange}
+                    className="accent-cyan-600"
+                  />
+                  Hide
+                </label>
+              </div>
             </div>
             
           </div>

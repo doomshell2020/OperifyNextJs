@@ -75,7 +75,9 @@ class SettingsController {
         return res.json({ success: true, profile: null });
       }
       
-      return res.json({ success: true, profile: settings[0] });
+      const { getShowJobWork } = require('../jobWork/jobWork.service');
+      const show_job_work = await getShowJobWork(req.dbPool);
+      return res.json({ success: true, profile: { ...settings[0], show_job_work } });
     } catch (error) {
       console.error('Error fetching profile:', error);
       next(error);
@@ -119,6 +121,11 @@ class SettingsController {
           transaction
         });
       });
+
+      if (req.body.show_job_work !== undefined) {
+        const { setShowJobWork } = require('../jobWork/jobWork.service');
+        await setShowJobWork(req.dbPool, req.body.show_job_work);
+      }
       
       return res.json({ success: true, message: 'Profile updated successfully' });
     } catch (error) {

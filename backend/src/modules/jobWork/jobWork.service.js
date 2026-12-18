@@ -128,15 +128,60 @@ async function ensureTables(db, dbName) {
   ensuredDbs.add(dbName);
 }
 
-async function checkModuleEnabled(db) {
+async function hasSitesettingsShowJobWorkCol(db) {
   try {
-    const [setting] = await select(db, 'SELECT show_job_work FROM sitesettings_details LIMIT 1');
-    if (setting && setting.show_job_work === 'N') {
-      fail('Job Work module is currently hidden in Admin Profile settings.', 403);
+    const cols = await select(db, "SHOW COLUMNS FROM `sitesettings_details` LIKE 'show_job_work'");
+    return cols.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function getShowJobWork(db) {
+  try {
+    if (await hasSitesettingsShowJobWorkCol(db)) {
+      const [setting] = await select(db, 'SELECT show_job_work FROM sitesettings_details LIMIT 1');
+      if (setting && setting.show_job_work === 'N') return 'N';
+      return 'Y';
     }
-  } catch (err) {
-    if (err.status === 403) throw err;
-    // Column not present yet — allow access by default
+    const tables = await select(db, "SHOW TABLES LIKE 'job_work_settings'");
+    if (tables.length > 0) {
+      const [row] = await select(db, 'SELECT show_job_work FROM job_work_settings WHERE id = 1 LIMIT 1');
+      if (row && row.show_job_work === 'N') return 'N';
+    }
+  } catch {
+    // Default to enabled
+  }
+  return 'Y';
+}
+
+async function setShowJobWork(db, value) {
+  const val = value === 'N' ? 'N' : 'Y';
+  if (await hasSitesettingsShowJobWorkCol(db)) {
+    await db.query('UPDATE `sitesettings_details` SET `show_job_work` = :val WHERE `sitesettings_id` = 1', {
+      replacements: { val },
+      type: QueryTypes.UPDATE,
+    });
+    return val;
+  }
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS job_work_settings (
+      id INT PRIMARY KEY,
+      show_job_work ENUM('Y', 'N') NOT NULL DEFAULT 'Y'
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+  await db.query(
+    `INSERT INTO job_work_settings (id, show_job_work) VALUES (1, :val)
+     ON DUPLICATE KEY UPDATE show_job_work = :val`,
+    { replacements: { val }, type: QueryTypes.INSERT }
+  );
+  return val;
+}
+
+async function checkModuleEnabled(db) {
+  const show = await getShowJobWork(db);
+  if (show === 'N') {
+    fail('Job Work module is currently hidden in Admin Profile settings.', 403);
   }
 }
 
@@ -1045,6 +1090,8 @@ async function getDispatchExportData(dbName, query = {}) {
 }
 
 module.exports = {
+  getShowJobWork,
+  setShowJobWork,
   getDashboard,
   getProductionOptions,
   createProduction,

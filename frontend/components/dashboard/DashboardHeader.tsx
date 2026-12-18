@@ -18,6 +18,7 @@ export const DashboardTopbar: React.FC = () => {
   const [profileOpen, setProfileOpen] = useState(false);
   const [logoUrl, setLogoUrl] = useState<string>(DEFAULT_LOGO_URL);
   const [companyError, setCompanyError] = useState<string | null>(null);
+  const [showJobWork, setShowJobWork] = useState<boolean>(true);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -32,13 +33,26 @@ export const DashboardTopbar: React.FC = () => {
         })
         .catch(() => {});
     };
+    const refreshProfileVisibility = () => {
+      if (Number(user.role_id) === 101) return;
+      apiClient.get('/settings/profile')
+        .then(res => {
+          if (active && res.data?.success && res.data?.profile) {
+            setShowJobWork(res.data.profile.show_job_work !== 'N');
+          }
+        })
+        .catch(() => {});
+    };
     refreshLogo();
+    refreshProfileVisibility();
     window.addEventListener('operify:logo-updated', refreshLogo);
+    window.addEventListener('operify:profile-updated', refreshProfileVisibility);
     return () => {
       active = false;
       window.removeEventListener('operify:logo-updated', refreshLogo);
+      window.removeEventListener('operify:profile-updated', refreshProfileVisibility);
     };
-  }, [user?.id, user?.db]);
+  }, [user?.id, user?.db, user?.role_id]);
 
   const navItems = [
     { title: 'EMD', icon: <img src="/legacy/headericons/inspectionindex.png" alt="" width={33} height={26}/>, path: '/dashboard/emd' },
@@ -62,7 +76,7 @@ export const DashboardTopbar: React.FC = () => {
   const jobWorkItems = [
     { title: 'JC Challan', path: '/dashboard/jc-challan' },
     { title: 'JC Receive', path: '/dashboard/jc-receive' },
-    { title: 'Job Work', path: '/dashboard/job-work' },
+    ...(showJobWork ? [{ title: 'Job Work', path: '/dashboard/job-work' }] : []),
     { title: 'Gate Pass', path: '/dashboard/gatepass' }
   ];
 
