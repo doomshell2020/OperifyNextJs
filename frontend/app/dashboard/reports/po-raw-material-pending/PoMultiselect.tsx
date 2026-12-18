@@ -169,7 +169,14 @@ export function PoMultiselect({
         className="form-control po-multiselect-toggle"
         aria-haspopup="true"
         aria-expanded={isOpen}
-        onClick={() => setIsOpen(prev => !prev)}
+        onClick={() => setIsOpen(prev => {
+          const next = !prev;
+          if (next) {
+            setSearch('');
+            setHighlightedIndex(-1);
+          }
+          return next;
+        })}
       >
         <span className="po-multiselect-text">{displayText}</span>
         <span className="po-arrow" />

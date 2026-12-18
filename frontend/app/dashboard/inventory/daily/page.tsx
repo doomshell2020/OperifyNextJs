@@ -10,13 +10,21 @@ import { stockRegisterService, DailyStockRecord } from '../../../../services/sto
 import toast from 'react-hot-toast';
 import { DatePicker } from '../../../../components/ui/DatePicker';
 
+const formatStockQty = (value: number | string | undefined | null): string => {
+  const num = Number(value ?? 0);
+  return Number.isFinite(num) ? num.toFixed(2) : '0.00';
+};
+
+const todayIst = (): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+
 export default function DailyStockPage() {
   const canAction = useLegacyActionAccess();
   const { user } = useAuth();
   
   const [categories, setCategories] = useState<{id: number, category_name: string}[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
-  const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState<string>(todayIst);
   
   const [data, setData] = useState<DailyStockRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -25,7 +33,7 @@ export default function DailyStockPage() {
   useEffect(() => {
     fetchCategories();
     // Initially load for today
-    fetchData(new Date().toISOString().split('T')[0], []);
+    fetchData(todayIst(), []);
   }, []);
 
   const fetchCategories = async () => {
@@ -160,12 +168,12 @@ export default function DailyStockPage() {
                     <td className="px-3 py-3 text-center align-top">{index + 1}</td>
                     <td className="px-3 py-3 font-medium text-slate-800 break-words align-top">{row.item_name}</td>
                     <td className="px-3 py-3 break-words align-top">{row.category_name}</td>
-                    <td className="px-3 py-3 text-right align-top">{formatQty(row.opening_stock)}</td>
-                    <td className="px-3 py-3 text-right text-emerald-600 align-top">{formatQty(row.received_stock)}</td>
-                    <td className="px-3 py-3 text-right text-rose-600 align-top">{formatQty(row.issued_stock)}</td>
-                    <td className="px-3 py-3 text-right text-amber-600 align-top">{formatQty(row.reverse_stock)}</td>
-                    <td className="px-3 py-3 text-right text-emerald-600 align-top">{formatQty(row.return_stock)}</td>
-                    <td className="px-3 py-3 text-right font-bold text-cyan-700 align-top">{formatQty(row.closing_stock)}</td>
+                    <td className="px-3 py-3 text-right align-top">{formatStockQty(row.opening_stock)}</td>
+                    <td className="px-3 py-3 text-right text-emerald-600 align-top">{formatStockQty(row.received_stock)}</td>
+                    <td className="px-3 py-3 text-right text-rose-600 align-top">{formatStockQty(row.issued_stock)}</td>
+                    <td className="px-3 py-3 text-right text-amber-600 align-top">{formatStockQty(row.reverse_stock)}</td>
+                    <td className="px-3 py-3 text-right text-emerald-600 align-top">{formatStockQty(row.return_stock)}</td>
+                    <td className="px-3 py-3 text-right font-bold text-cyan-700 align-top">{formatStockQty(row.closing_stock)}</td>
                   </tr>
                 ))
               )}

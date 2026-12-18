@@ -28,7 +28,7 @@ async function workbookFor(db, name, columns, dailyDate) {
     sheet.getCell('B2').font = {bold:true};
     sheet.views = [{state:'frozen',ySplit:3}];
   }
-  formatQuantityColumns(sheet,sheet.columns.filter(column=>['opening','received','issued','reverse','return_qty','dispatched','closing'].includes(column.key)).map(column=>column.key));
+  formatQuantityColumns(sheet,sheet.columns.filter(column=>['opening','received','issued','reverse','return_qty','dispatched','purchase_return','closing'].includes(column.key)).map(column=>column.key));
   return {workbook,sheet};
 }
 async function send(workbook,res,filename) {
@@ -41,14 +41,14 @@ async function send(workbook,res,filename) {
 async function detailed(db,filters,rows,res) {
   const columns=[['#','sno',5],['Item ID','item_id',15],[filters.product_id ? 'DATE' : 'Date','date',15],
     ...(!filters.product_id ? [['Product Name','item_name',30],['Category','category_name',20]] : []),
-    ['Opening Stock','opening',15],['Received Stock','received',15],['Dispatched Stock','dispatched',15],['Closing Stock','closing',15],
+    ['Opening Stock','opening',15],['Received Stock','received',15],['Dispatched Stock','dispatched',15],['Purchase Return','purchase_return',15],['Closing Stock','closing',15],
     ...(!filters.product_id ? [['Physical Stock','physical',15]] : [])];
   const {workbook,sheet}=await workbookFor(db,'Stock Register',columns);
-  for (const key of ['opening','received','dispatched','closing']) {
+  for (const key of ['opening','received','dispatched','purchase_return','closing']) {
     sheet.getColumn(key).numFmt = '0.00';
     sheet.getColumn(key).alignment = {horizontal:'left'};
   }
-  rows.forEach((row,index)=>sheet.addRow({sno:index+1,item_id:row.item_id,date:date(row.date_range).replace(/\d{4}$/, year => year.slice(-2)),item_name:row.item_name,category_name:row.category_name,opening:Number(row.opening_stock),received:Number(row.received_stock),dispatched:Number(row.dispatched_stock),closing:Number(row.closing_stock),physical:''}));
+  rows.forEach((row,index)=>sheet.addRow({sno:index+1,item_id:row.item_id,date:date(row.date_range).replace(/\d{4}$/, year => year.slice(-2)),item_name:row.item_name,category_name:row.category_name,opening:Number(row.opening_stock),received:Number(row.received_stock),dispatched:Number(row.dispatched_stock),purchase_return:Number(row.purchase_return || 0),closing:Number(row.closing_stock),physical:''}));
   let filename = 'Export_Consolidated_Stock_Register.xlsx';
   if (filters.product_id) {
     const [product] = await db.query(`SELECT p.item_name,p.size_id,s.size_name FROM st_additem p
@@ -70,10 +70,18 @@ async function daily(db,filters,rows,res) {
   const lookup=new Map(extras.map(row=>[String(row.item_id),row]));
   const columns=[['ID','item_id',8],['Product Name','item_name',50],['Category','category_name',15],['Opening Stock','opening',15],['Received Stock','received',15],['Issued Stock','issued',15],['Reverse Stock','reverse',15],['Return Stock','return_qty',15],['Closing Stock','closing',15]];
   const {workbook,sheet}=await workbookFor(db,'Daily Stock',columns,filters.date);
-  for(const row of rows) {
+  for (const key of ['opening','received','issued','reverse','return_qty','closing']) {
+    sheet.getColumn(key).numFmt = '0.00';
+  }
+  const sortedRows = [...rows].sort((a, b) =>
+    String(a.category_name || '').localeCompare(String(b.category_name || '')) ||
+    String(a.item_name || '').localeCompare(String(b.item_name || ''))
+  );
+  const hasCategories = (filters.category_ids || []).some(id => id && String(id).toLowerCase() !== 'all');
+  for(const row of sortedRows) {
     const extra=lookup.get(String(row.item_id)) || {};
     const received=Number(row.received_stock),issued=Number(row.issued_stock),reverse=Number(extra.reverse_qty)||0,returned=Number(extra.return_qty)||0;
-    if(!filters.category_ids?.length && received===0 && issued===0 && reverse===0 && returned===0)continue;
+    if(!hasCategories && received===0 && issued===0 && reverse===0 && returned===0)continue;
     sheet.addRow({item_id:row.item_id,item_name:row.item_name,category_name:row.category_name,opening:received-issued,received,issued,reverse,return_qty:returned,closing:received-issued});
   }
   await send(workbook,res,`Stock_report-${filters.date}.xlsx`);
@@ -87,6 +95,9 @@ async function monthly(db,filters,rows,res) {
   const columns=[['#','sno',5],['Item ID','item_id',15],['Month','month',15],['Product Name','item_name',30],['Category','category_name',20],
     ['Opening Stock','opening',15],['Received Stock','received',15],['Dispatched Stock','dispatched',15],['Closing Stock','closing',15],['Physical Stock','physical',15]];
   const {workbook,sheet}=await workbookFor(db,'Stock Register',columns);
+  for (const key of ['opening','received','dispatched','closing']) {
+    sheet.getColumn(key).numFmt = '0.00';
+  }
   sheet.getCell('A1').font = {name:'Calibri',...sheet.getCell('A1').font};
   sheet.getRow(2).font = {name:'Calibri',size:11,bold:true};
   rows.forEach((row,index) => {

@@ -62,6 +62,7 @@ export const DashboardTopbar: React.FC = () => {
   const jobWorkItems = [
     { title: 'JC Challan', path: '/dashboard/jc-challan' },
     { title: 'JC Receive', path: '/dashboard/jc-receive' },
+    { title: 'Job Work', path: '/dashboard/job-work' },
     { title: 'Gate Pass', path: '/dashboard/gatepass' }
   ];
 
@@ -150,7 +151,7 @@ export const DashboardTopbar: React.FC = () => {
         )}
         {user && user.role_id !== 101 && jobWorkItems.map(item => <Link key={item.path} href={item.path}
           className={`legacy-header-item shrink-0 border-b-2 ${pathname.startsWith(item.path) ? 'border-[#1683D8] text-[#1683D8]' : 'border-transparent text-[#222] hover:bg-[#f5f5f5]'}`}>
-          <img src={`/legacy/headericons/${item.title === 'Gate Pass' ? 'Gatepassindex.png' : item.title === 'JC Challan' ? 'cheque.png' : 'goodsreceivedindex.png'}`} alt="" width={33} height={26}/>
+          <img src={`/legacy/headericons/${item.title === 'Gate Pass' ? 'Gatepassindex.png' : item.title === 'JC Challan' ? 'cheque.png' : item.title === 'Job Work' ? 'productionindex.png' : 'goodsreceivedindex.png'}`} alt="" width={33} height={26}/>
           <span className="text-[9px] whitespace-nowrap">{item.title}</span>
         </Link>)}
       </nav>

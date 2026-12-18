@@ -127,7 +127,7 @@ class ReverseIndentService {
   async saveReverseIndent(db, data, reverseId = null) {
     const draft = data.action === 'draft';
     if (data.action && !['draft','finalize'].includes(data.action)) throw v.invalid('Invalid save action.');
-    const qty = quantity(data.finished_qty,'Received Qty',true);
+    const qty = data.finished_qty === '' || data.finished_qty == null ? 0 : quantity(data.finished_qty, 'Received Qty', false);
     const contractId = id(data.contract_id,'Contract');
     const productId = id(data.finishedproduct_id || data.finisheditem_id,'Product');
     const issueDate = v.date(data.issue_date,'Issued Date');
@@ -146,6 +146,9 @@ class ReverseIndentService {
       const amount = quantity(item.quantity,'Reverse quantity');
       if (seen.has(itemId) || itemId===productId) throw v.invalid('This Item Already added');
       seen.add(itemId); rows.push({item_id:itemId,quantity:amount});
+    }
+    if (qty <= 0 && !rows.some(row => row.quantity > 0)) {
+      throw v.invalid('Enter Received Qty or at least one Raw Material quantity.');
     }
     const transaction = await db.transaction();
     try {
@@ -171,7 +174,7 @@ class ReverseIndentService {
         const [machine] = await v.select(db,'SELECT id FROM machine_master WHERE id=:machineId',{machineId},transaction);
         if (!machine) throw v.invalid('Machine not found.');
       }
-      if (!draft && !semi) {
+      if (!draft && !semi && qty > 0) {
         const [sheet] = await v.select(db,'SELECT quantity FROM designsheet WHERE contract_id=:contractId AND item_id=:productId ORDER BY id LIMIT 1 FOR UPDATE',{contractId,productId},transaction);
         if (!sheet) throw v.invalid('Design sheet not found for this product and contract.');
         let pending = Number(sheet.quantity);
@@ -211,10 +214,12 @@ class ReverseIndentService {
       const stock = async (itemId, amount, type) => v.insert(db,`INSERT INTO st_stock_register
         (reverse_id,contract_id,finishedproduct_id,item_id,quantity,issue_date,store_type)
         VALUES (:number,:contractId,:productId,:itemId,:amount,:issueDate,:type)`,{...header,itemId,amount,type},transaction);
-      const opening = await v.select(db,"SELECT id FROM st_stock_register WHERE item_id=:productId AND store_type='0' LIMIT 1 FOR UPDATE",{productId},transaction);
-      if (!draft && semi && !opening.length) await stock(productId,0,'0');
-      await stock(productId,qty,draft?'99':semi||opening.length?'1':'0');
-      for (const row of rows) await stock(row.item_id,row.quantity,draft?'99':'3');
+      if (qty > 0) {
+        const opening = await v.select(db,"SELECT id FROM st_stock_register WHERE item_id=:productId AND store_type='0' LIMIT 1 FOR UPDATE",{productId},transaction);
+        if (!draft && semi && !opening.length) await stock(productId,0,'0');
+        await stock(productId,qty,draft?'99':semi||opening.length?'1':'0');
+      }
+      for (const row of rows) if (row.quantity > 0) await stock(row.item_id,row.quantity,draft?'99':'3');
       await transaction.commit();
       return resultId;
     } catch (error) { await transaction.rollback(); throw error; }

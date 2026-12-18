@@ -30,6 +30,24 @@ function errorMessage(error: unknown): string {
     : 'Unable to load the raw material tracking report.';
 }
 
+async function asyncErrorMessage(error: unknown): Promise<string> {
+  if (isAxiosError(error) && error.response?.data instanceof Blob) {
+    try {
+      const parsed = JSON.parse(await error.response.data.text());
+      if (parsed?.error?.message) return parsed.error.message;
+    } catch {
+      // ignore non-JSON blob
+    }
+  }
+  return errorMessage(error);
+}
+
+function formatDateDmy(value: string | null | undefined): string {
+  if (!value) return '-';
+  const match = String(value).slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : String(value);
+}
+
 function formatQty(value: number | null | undefined): string {
   if (value === null || value === undefined) return '0';
   const num = Number(value);
@@ -81,7 +99,7 @@ function RawMaterialTrackingReport({ company }: { company: string }) {
     try {
       await jcReportsService.exportRawTrackingExcel(applied);
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(await asyncErrorMessage(failure));
     } finally {
       setExporting(false);
     }
@@ -290,7 +308,7 @@ function RawMaterialTrackingReport({ company }: { company: string }) {
                 </tr>
               ) : (
                 groups.map((group, index) => {
-                  const jcEntries = Object.entries(group.jcs || {});
+                  const jcEntries = Object.entries(group.jcs || {}).sort((a, b) => Number(b[0]) - Number(a[0]));
                   const firstTwo = jcEntries.slice(0, 2);
                   const remaining = jcEntries.slice(2);
 
@@ -306,18 +324,14 @@ function RawMaterialTrackingReport({ company }: { company: string }) {
                       <td className="p-3 whitespace-nowrap text-slate-700">{group.unit}</td>
                       <td className="p-3 text-right tabular-nums whitespace-nowrap">{formatQty(group.sent)}</td>
                       <td className="p-3 text-right tabular-nums whitespace-nowrap">
-                        {group.received > 0 ? (
-                          <button
-                            type="button"
-                            className="text-cyan-700 hover:underline font-medium cursor-pointer"
-                            onClick={() => setActiveReceiptsGroup(group)}
-                            title="Click to view received material details"
-                          >
-                            {formatQty(group.received)}
-                          </button>
-                        ) : (
-                          <span>0</span>
-                        )}
+                        <button
+                          type="button"
+                          className="text-cyan-700 hover:underline font-medium cursor-pointer"
+                          onClick={() => setActiveReceiptsGroup(group)}
+                          title="Click to view received material details"
+                        >
+                          {formatQty(group.received)}
+                        </button>
                       </td>
                       <td className="p-3 text-right tabular-nums whitespace-nowrap text-slate-500">{formatQty(group.loss)}</td>
                       <td
@@ -426,7 +440,7 @@ function RawMaterialTrackingReport({ company }: { company: string }) {
                       activeReceiptsGroup.receipts.map(r => (
                         <tr key={`${r.id}:${r.jc_id}`} className="border-t border-slate-100 hover:bg-slate-50">
                           <td className="p-2">{r.id}</td>
-                          <td className="p-2 whitespace-nowrap">{r.date || '-'}</td>
+                          <td className="p-2 whitespace-nowrap">{formatDateDmy(r.date)}</td>
                           <td className="p-2">{r.receipt_no || '-'}</td>
                           <td className="p-2 whitespace-nowrap">
                             <Link href={`/dashboard/jc-challan/${r.jc_id}`} className="text-cyan-700 hover:underline">

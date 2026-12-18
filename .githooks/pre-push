@@ -1,0 +1,24 @@
+#!/usr/bin/env sh
+set -eu
+
+if [ "${SKIP_PRE_PUSH_BUILD:-0}" = "1" ]; then
+  echo "[pre-push] Build already verified by ship script; skipping duplicate build."
+  exit 0
+fi
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+cd "$ROOT_DIR"
+
+echo "=========================================="
+echo "[pre-push] Checking backend syntax..."
+echo "=========================================="
+node scripts/check-backend.cjs
+
+echo "=========================================="
+echo "[pre-push] Building frontend before push..."
+echo "=========================================="
+export NEXT_PUBLIC_API_URL="${NEXT_PUBLIC_API_URL:-https://api.operify.in}"
+export NEXT_PUBLIC_APP_URL="${NEXT_PUBLIC_APP_URL:-https://new.operify.in}"
+npm --prefix frontend run build
+
+echo "[pre-push] Build succeeded. Proceeding with git push..."

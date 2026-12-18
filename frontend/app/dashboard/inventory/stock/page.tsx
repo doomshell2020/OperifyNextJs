@@ -41,16 +41,18 @@ export default function StockRegisterPage() {
   const [exporting, setExporting] = useState(false);
   const requestId = useRef(0);
   const showProductColumns = !!appliedFilters && !appliedFilters.product_id;
-  const columnCount = showProductColumns ? 8 : 6;
+  const columnCount = showProductColumns ? 9 : 7;
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalType, setModalType] = useState<'received' | 'dispatched'>('received');
+  const [modalStoreType, setModalStoreType] = useState<'2' | '4'>('2');
   const [modalDate, setModalDate] = useState('');
   const [modalProductId, setModalProductId] = useState('');
   const [modalProductName, setModalProductName] = useState('');
 
-  const openModal = (type: 'received' | 'dispatched', date: string, productId: number, productName: string) => {
+  const openModal = (type: 'received' | 'dispatched', date: string, productId: number, productName: string, storeType: '2' | '4' = '2') => {
     setModalType(type);
+    setModalStoreType(storeType);
     setModalDate(date);
     setModalProductId(productId.toString());
     setModalProductName(productName);
@@ -221,6 +223,7 @@ export default function StockRegisterPage() {
                 <th className="p-3">Opening Stock</th>
                 <th className="p-3">Received Stock</th>
                 <th className="p-3">Dispatched Stock</th>
+                <th className="p-3">Purchase Return</th>
                 <th className="p-3">Closing Stock</th>
               </tr>
             </thead>
@@ -254,15 +257,27 @@ export default function StockRegisterPage() {
                       )}
                     </td>
                     <td className="p-3 text-amber-600">
-                      {parseFloat(r.dispatched_stock.toString()) > 0 && canAction('stockregister','dispatchedstock') ? (
+                      {parseFloat(r.dispatched_stock.toString()) > 0 && (canAction('stockregister','index') || canAction('stockregister','dispatchedstock')) ? (
                         <button
-                          onClick={() => openModal('dispatched', r.date_range, r.item_id, r.item_name)}
+                          onClick={() => openModal('dispatched', r.date_range, r.item_id, r.item_name, '2')}
                           className="hover:underline text-left"
                         >
                           {formatQty(r.dispatched_stock)}
                         </button>
                       ) : (
                         Number(r.dispatched_stock) > 0 ? formatQty(r.dispatched_stock) : '0'
+                      )}
+                    </td>
+                    <td className="p-3 text-rose-600">
+                      {parseFloat((r.purchase_return || '0').toString()) > 0 && (canAction('stockregister','index') || canAction('stockregister','dispatchedstock')) ? (
+                        <button
+                          onClick={() => openModal('dispatched', r.date_range, r.item_id, r.item_name, '4')}
+                          className="hover:underline text-left"
+                        >
+                          {formatQty(r.purchase_return)}
+                        </button>
+                      ) : (
+                        Number(r.purchase_return || 0) > 0 ? formatQty(r.purchase_return) : '0'
                       )}
                     </td>
                     <td className="p-3 font-bold text-slate-900">{formatQty(r.closing_stock)}</td>
@@ -290,6 +305,7 @@ export default function StockRegisterPage() {
       {modalOpen && (
         <StockDetailModal
           type={modalType}
+          storeType={modalStoreType}
           date={modalDate}
           productId={modalProductId}
           productName={modalProductName}

@@ -41,6 +41,18 @@ function errorMessage(error: unknown): string {
     : 'Unable to load the JC report.';
 }
 
+async function asyncErrorMessage(error: unknown): Promise<string> {
+  if (isAxiosError(error) && error.response?.data instanceof Blob) {
+    try {
+      const parsed = JSON.parse(await error.response.data.text());
+      if (parsed?.error?.message) return parsed.error.message;
+    } catch {
+      // ignore non-JSON blob
+    }
+  }
+  return errorMessage(error);
+}
+
 function formatQuantity(value: number | null | undefined): string {
   if (value === null || value === undefined) return 'Needs review';
   const formatted = Number(value).toLocaleString('en-US', {
@@ -96,7 +108,7 @@ function JcMaterialReport({ company }: { company: string }) {
     try {
       await jcReportsService.exportJcMaterialExcel(applied);
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(await asyncErrorMessage(failure));
     } finally {
       setExporting(false);
     }

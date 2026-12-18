@@ -10,7 +10,7 @@ class StockRegisterService {
 
   async getDailyStockAsOfDate(dbPool, filters) {
     if (!filters.date) {
-      throw new Error('date is required.');
+      throw Object.assign(new Error('date is required.'), { status: 400 });
     }
     return await stockRegisterRepository.getDailyStockAsOfDate(dbPool, filters);
   }
@@ -69,10 +69,19 @@ class StockRegisterService {
   }
 
   async getDispatchedStockDetails(dbPool, filters) {
-    if (!filters.date || !filters.product_id) {
-      throw new Error('date and product_id are required.');
+    const { date, product_id, store_type } = filters;
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date ||
+        !/^[1-9]\d*$/.test(String(product_id))) {
+      throw Object.assign(new Error('A valid date (YYYY-MM-DD) and product_id are required.'), { status: 400 });
     }
-    return await stockRegisterRepository.getDispatchedStockDetails(dbPool, filters);
+    if (store_type != null && store_type !== '' && !['2', '4'].includes(String(store_type))) {
+      throw Object.assign(new Error('store_type must be 2 or 4.'), { status: 400 });
+    }
+    return await stockRegisterRepository.getDispatchedStockDetails(dbPool, {
+      ...filters,
+      store_type: store_type ? String(store_type) : undefined
+    });
   }
 
   async exportExcel(dbPool, filters, res) {

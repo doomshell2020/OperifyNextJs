@@ -24,6 +24,18 @@ const SUMMARY_COLUMNS = {
 
 const invalid = message => Object.assign(new Error(message), { status: 400 });
 
+function toIsoDate(value) {
+  if (!value) return '';
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return '';
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return String(value).slice(0, 10);
+}
+
 function validateFilters(query = {}) {
   const filters = {
     challan_no: '',
@@ -65,6 +77,7 @@ function validateFilters(query = {}) {
   }
 
   if (query.vendor_id !== undefined && query.vendor_id !== null) {
+    if (typeof query.vendor_id === 'object') throw invalid('Please select a valid supplier.');
     const v = String(query.vendor_id).trim();
     if (v !== '' && !/^[1-9][0-9]*$/.test(v)) {
       throw invalid('Please select a valid supplier.');
@@ -73,6 +86,7 @@ function validateFilters(query = {}) {
   }
 
   if (query.category_id !== undefined && query.category_id !== null) {
+    if (typeof query.category_id === 'object') throw invalid('Please select a valid raw material category.');
     const c = String(query.category_id).trim();
     if (c !== '' && !/^[1-9][0-9]*$/.test(c)) {
       throw invalid('Please select a valid raw material category.');
@@ -237,9 +251,9 @@ function reconcile(issues, receipts, filters) {
       issues[index].received = Math.round((issue.received + assigned) * 1e6) / 1e6;
 
       if (assigned !== 0) {
-        let date = receipt.receive_date ? String(receipt.receive_date).slice(0, 10) : '';
+        let date = toIsoDate(receipt.receive_date);
         if (!date || date === '0000-00-00') {
-          date = receipt.challan_date ? String(receipt.challan_date).slice(0, 10) : '';
+          date = toIsoDate(receipt.challan_date);
         }
 
         issues[index].receipts.push({
@@ -283,7 +297,7 @@ function reconcile(issues, receipts, filters) {
   const reversedIssues = [...issues].reverse();
 
   for (const issue of reversedIssues) {
-    const date = issue.jc_date ? String(issue.jc_date).slice(0, 10) : '';
+    const date = toIsoDate(issue.jc_date);
     const jcNoLower = String(issue.challan_no || '').trim().toLowerCase();
 
     if (
@@ -349,8 +363,8 @@ function reconcile(issues, receipts, filters) {
     }
 
     for (const field of ['sent', 'received', 'loss', 'pending']) {
-      group[field] += issue[field];
-      summary[unitKey][field] += issue[field];
+      group[field] = Math.round((group[field] + issue[field]) * 1e6) / 1e6;
+      summary[unitKey][field] = Math.round((summary[unitKey][field] + issue[field]) * 1e6) / 1e6;
     }
   }
 
@@ -412,9 +426,10 @@ async function getTrackingReport(db, inputFilters, page = 1, limit = 50) {
   const result = await data(db, filters);
 
   const count = result.groups.length;
-  const pages = Math.max(1, Math.ceil(count / limit));
-  const currentPage = Math.max(1, Math.min(Number(page) || 1, pages));
-  const pagedGroups = result.groups.slice((currentPage - 1) * limit, currentPage * limit);
+  const safeLimit = Math.min(500, Math.max(1, parseInt(limit, 10) || 50));
+  const pages = Math.max(1, Math.ceil(count / safeLimit));
+  const currentPage = Math.max(1, Math.min(parseInt(page, 10) || 1, pages));
+  const pagedGroups = result.groups.slice((currentPage - 1) * safeLimit, currentPage * safeLimit);
 
   return {
     data: pagedGroups,
@@ -423,7 +438,7 @@ async function getTrackingReport(db, inputFilters, page = 1, limit = 50) {
     unmatched: result.unmatched,
     pagination: {
       page: currentPage,
-      limit,
+      limit: safeLimit,
       total: count,
       pages
     }

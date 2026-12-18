@@ -21,6 +21,7 @@ if (!keyPath) {
 
 const SSH_HOST = process.env.SSH_HOST || '13.206.225.226';
 const SSH_USER = process.env.SSH_USER || 'ubuntu';
+const skipBuild = process.argv.includes('--skip-build');
 
 console.log('====================================================');
 console.log('🚀 Starting Local 1-Click Frontend Build & Deploy');
@@ -29,17 +30,22 @@ console.log(`Server: ${SSH_USER}@${SSH_HOST}`);
 console.log(`Key:    ${keyPath}`);
 
 try {
-  // 1. Build frontend locally
-  console.log('\n📦 Step 1: Building Next.js frontend locally...');
-  execSync('npm run build', {
-    cwd: frontendDir,
-    stdio: 'inherit',
-    env: {
-      ...process.env,
-      NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'https://api.operify.in',
-      NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL || 'https://new.operify.in',
-    },
-  });
+  // 1. Build frontend locally (unless already built by ship)
+  const nextDir = path.join(frontendDir, '.next');
+  if (skipBuild && fs.existsSync(nextDir)) {
+    console.log('\n📦 Step 1: Reusing pre-built frontend (.next)...');
+  } else {
+    console.log('\n📦 Step 1: Building Next.js frontend locally...');
+    execSync('npm run build', {
+      cwd: frontendDir,
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'https://api.operify.in',
+        NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL || 'https://new.operify.in',
+      },
+    });
+  }
 
   // 2. Compress .next
   console.log('\n🗜️  Step 2: Compressing pre-built bundle...');

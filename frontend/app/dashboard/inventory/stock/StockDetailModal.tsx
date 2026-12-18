@@ -1,25 +1,29 @@
-import { formatQty } from '@/utils/formatters';
-import { formatDate } from '../../../../utils/dateFormatter';
 import React, { useEffect, useState } from 'react';
 import { X, Loader2 } from 'lucide-react';
 import { stockRegisterService } from '../../../../services/stockRegister.service';
 
 interface Props {
   type: 'received' | 'dispatched';
+  storeType?: '2' | '4';
   date: string;
   productId: string;
   productName: string;
   onClose: () => void;
 }
 
-export function StockDetailModal({ type, date, productId, productName, onClose }: Props) {
+const formatStockQty = (value: number | string | undefined | null): string => {
+  const num = Number(value ?? 0);
+  return Number.isFinite(num) ? num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00';
+};
+
+export function StockDetailModal({ type, storeType = '2', date, productId, productName, onClose }: Props) {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any[]>([]);
   const [error, setError] = useState('');
 
   useEffect(() => {
     fetchData();
-  }, [type, date, productId]);
+  }, [type, storeType, date, productId]);
 
   const fetchData = async () => {
     try {
@@ -28,11 +32,11 @@ export function StockDetailModal({ type, date, productId, productName, onClose }
         const res = await stockRegisterService.getReceivedStockDetails({ date, product_id: productId });
         setData(res);
       } else {
-        const res = await stockRegisterService.getDispatchedStockDetails({ date, product_id: productId });
+        const res = await stockRegisterService.getDispatchedStockDetails({ date, product_id: productId, store_type: storeType });
         setData(res);
       }
     } catch (err: any) {
-      setError(err?.response?.data?.message || 'Failed to fetch details');
+      setError(err?.response?.data?.error?.message || err?.response?.data?.message || 'Failed to fetch details');
     } finally {
       setLoading(false);
     }
@@ -50,7 +54,7 @@ export function StockDetailModal({ type, date, productId, productName, onClose }
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
           <div>
             <h2 className="text-xl font-bold text-slate-800">
-              {type === 'received' ? 'Received Item Name' : 'Dispatched Item Name'} - <span className="text-cyan-700">{productName}</span>
+              {type === 'received' ? 'Received Item Name' : storeType === '4' ? 'Purchase Return Item Name' : 'Dispatched Item Name'} - <span className="text-cyan-700">{productName}</span>
             </h2>
             <p className="text-sm text-slate-500 mt-1">Transaction Date: {formatDate(date)}</p>
           </div>
@@ -80,6 +84,14 @@ export function StockDetailModal({ type, date, productId, productName, onClose }
                     <th className="p-3 border border-slate-200">Inward Date</th>
                     <th className="p-3 border border-slate-200">Bill No. / Bill Date</th>
                     <th className="p-3 border border-slate-200">Received Qty</th>
+                  </tr>
+                ) : storeType === '4' ? (
+                  <tr>
+                    <th className="p-3 border border-slate-200">S.No.</th>
+                    <th className="p-3 border border-slate-200">Return ID</th>
+                    <th className="p-3 border border-slate-200">Return Quantity</th>
+                    <th className="p-3 border border-slate-200">Return Date</th>
+                    <th className="p-3 border border-slate-200">Type</th>
                   </tr>
                 ) : (
                   <tr>
@@ -124,13 +136,30 @@ export function StockDetailModal({ type, date, productId, productName, onClose }
                           </td>
                           <td className="p-3 border border-slate-200">{formatDate(row.inwarddate || row.issue_date)}</td>
                           <td className="p-3 border border-slate-200">{row.bill_no ? `${row.bill_no} / ${formatDate(row.inwarddate)}` : '-'}</td>
-                          <td className="p-3 border border-slate-200 font-medium text-cyan-700">{formatQty(row.quantity)}</td>
+                          <td className="p-3 border border-slate-200 font-medium text-cyan-700">{formatStockQty(row.quantity)}</td>
+                        </>
+                      ) : storeType === '4' || String(row.store_type) === '4' ? (
+                        <>
+                          <td className="p-3 border border-slate-200 font-medium">PR-{row.return_id || '-'}</td>
+                          <td className="p-3 border border-slate-200">
+                            {formatStockQty(row.quantity)}
+                            {row.vendor_name && <div className="mt-1 text-xs"><b>Vendor Name:</b> {row.vendor_name}</div>}
+                            {(row.goods_id || row.po_id) && (
+                              <div className="mt-0.5 text-xs">
+                                {row.goods_id ? <><b>GRN No.:</b> {row.goods_id}</> : null}
+                                {row.goods_id && row.po_id ? ' | ' : null}
+                                {row.po_id ? <><b>PO No.:</b> {row.po_id}</> : null}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-3 border border-slate-200">{formatDate(row.issue_date || row.created)}</td>
+                          <td className="p-3 border border-slate-200 font-semibold text-blue-600">Purchase Return</td>
                         </>
                       ) : (
                         <>
                           <td className="p-3 border border-slate-200">{row.indent_id || '-'}</td>
                           <td className="p-3 border border-slate-200">
-                            {formatQty(row.quantity)}<br/>
+                            {formatStockQty(row.quantity)}<br/>
                             {row.subcontractor_name && (
                               <div className="mt-1 text-xs">
                                 <b>Sub Contractors Name:</b> {row.subcontractor_name}<br/>
@@ -143,9 +172,9 @@ export function StockDetailModal({ type, date, productId, productName, onClose }
                           <td className="p-3 border border-slate-200">
                             {row.indent_status === 'P' ? (
                               <span className="text-red-500 font-bold">Pending</span>
-                            ) : row.indent_status === 'C' ? (
+                            ) : (
                               <span className="text-green-600">Completed</span>
-                            ) : row.indent_status || 'Completed'}
+                            )}
                           </td>
                         </>
                       )}

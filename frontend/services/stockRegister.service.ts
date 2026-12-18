@@ -22,6 +22,7 @@ export interface StockRecord {
   opening_stock: string;
   received_stock: string;
   dispatched_stock: string;
+  purchase_return: string;
   closing_stock: string;
 }
 
@@ -45,7 +46,19 @@ export interface DailyStockRecord {
 export interface ReceivedStockDetail {
   id: number;
   store_type: string;
+  reverse_id: string | null;
+  contract_id: number | null;
+  finishedproduct_id: number | null;
+  sub_contractors_id: number | null;
+  delivery_date: string | null;
+  created: string | null;
+  issue_date: string | null;
   item_name: string;
+  contract_name: string | null;
+  finished_product_name: string | null;
+  sc_name: string | null;
+  sc_mobile: string | null;
+  sc_email: string | null;
   po_id: string | null;
   po_date: string | null;
   is_revised: number | null;
@@ -60,7 +73,13 @@ export interface ReceivedStockDetail {
 }
 
 export interface DispatchedStockDetail {
+  store_type?: string;
   indent_id: string | null;
+  return_id: string | null;
+  vendor_id: number | null;
+  goods_id: number | null;
+  po_id: string | null;
+  vendor_name: string | null;
   quantity: number;
   issue_date: string | null;
   created: string | null;
@@ -98,10 +117,13 @@ export const stockRegisterService = {
       params.append('category_ids', filters.category_ids.join(','));
     }
     const res = await apiClient.get('/stock-register/daily/export', { params, responseType: 'blob' });
+    const disposition = res.headers['content-disposition'];
+    const match = disposition ? disposition.match(/filename="?([^"]+)"?/) : null;
+    const filename = match?.[1] || `Stock_report-${filters.date}.xlsx`;
     const url = window.URL.createObjectURL(new Blob([res.data]));
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', 'Daily_Stock_Register.xlsx');
+    link.setAttribute('download', filename);
     document.body.appendChild(link);
     link.click();
     link.parentNode?.removeChild(link);
@@ -142,7 +164,7 @@ export const stockRegisterService = {
     return res.data;
   },
 
-  async getDispatchedStockDetails(filters: { date: string; product_id: string }): Promise<DispatchedStockDetail[]> {
+  async getDispatchedStockDetails(filters: { date: string; product_id: string; store_type?: string }): Promise<DispatchedStockDetail[]> {
     const res = await apiClient.get('/stock-register/details/dispatched', { params: filters });
     return res.data.data;
   }

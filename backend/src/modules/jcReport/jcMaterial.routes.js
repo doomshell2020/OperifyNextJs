@@ -18,8 +18,8 @@ router.get('/options', async (req, res, next) => {
 
 router.get('/', async (req, res, next) => {
   try {
-    const page = req.query.page || 1;
-    const limit = req.query.limit || 50;
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(500, Math.max(1, parseInt(req.query.limit, 10) || 50));
     const result = await jcMaterial.jcResults(req.dbPool, req.query, page, limit);
     res.json({ success: true, ...result });
   } catch (error) {

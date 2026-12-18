@@ -3,6 +3,18 @@ const ExcelJS = require('exceljs');
 
 const invalid = message => Object.assign(new Error(message), { status: 400 });
 
+function toIsoDate(value) {
+  if (!value) return '';
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return '';
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return String(value).slice(0, 10);
+}
+
 function validateFilters(query = {}) {
   const filters = {
     challan_no: '',
@@ -149,7 +161,7 @@ async function referenceGroups(db, includeUnreferenced = false) {
         groups[key].jc_ids[issue.challan_id] = true;
         groups[key].jc_numbers[number] = number;
         if (issue.jc_date) {
-          groups[key].dates.push(String(issue.jc_date).slice(0, 10));
+          groups[key].dates.push(toIsoDate(issue.jc_date));
         }
       }
     }
@@ -159,9 +171,9 @@ async function referenceGroups(db, includeUnreferenced = false) {
       groups[key].receipt_numbers[receipt.manual_challan_no] = receipt.manual_challan_no;
     }
 
-    let date = receipt.receive_date ? String(receipt.receive_date).slice(0, 10) : '';
+    let date = toIsoDate(receipt.receive_date);
     if (!date || date === '0000-00-00') {
-      date = receipt.challan_date ? String(receipt.challan_date).slice(0, 10) : '';
+      date = toIsoDate(receipt.challan_date);
     }
     if (date && date === '0000-00-00') {
       date = null;
@@ -188,9 +200,9 @@ function allocateManualJcs(jcs, groups) {
       if (seen[receipt.id]) continue;
       seen[receipt.id] = true;
 
-      let date = receipt.receive_date ? String(receipt.receive_date).slice(0, 10) : '';
+      let date = toIsoDate(receipt.receive_date);
       if (!date || date === '0000-00-00') {
-        date = receipt.challan_date ? String(receipt.challan_date).slice(0, 10) : '';
+        date = toIsoDate(receipt.challan_date);
       }
       events.push({
         single,
@@ -461,9 +473,10 @@ async function jcResults(db, inputFilters, page = 1, limit = 50) {
     }
   }
 
-  const pages = Math.max(1, Math.ceil(count / limit));
-  const currentPage = Math.max(1, Math.min(Number(page) || 1, pages));
-  const pagedRows = matching.slice((currentPage - 1) * limit, currentPage * limit);
+  const safeLimit = Math.min(500, Math.max(1, parseInt(limit, 10) || 50));
+  const pages = Math.max(1, Math.ceil(count / safeLimit));
+  const currentPage = Math.max(1, Math.min(parseInt(page, 10) || 1, pages));
+  const pagedRows = matching.slice((currentPage - 1) * safeLimit, currentPage * safeLimit);
 
   return {
     data: pagedRows.map(row => ({
@@ -475,7 +488,7 @@ async function jcResults(db, inputFilters, page = 1, limit = 50) {
     summary,
     pagination: {
       page: currentPage,
-      limit,
+      limit: safeLimit,
       total: count,
       pages
     },
@@ -588,6 +601,13 @@ async function exportExcel(db, inputFilters, res) {
     const pendingCell = sheet.getCell(`D${line}`);
     pendingCell.font = { bold: true };
     pendingCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
+
+    // Dynamic row height for wrapped JC item names / supplier names
+    const maxLines = Math.max(
+      String(row.jc_item_name || '').split(/\r?\n/).length,
+      String(row.supplier || '').split(/\r?\n/).length
+    );
+    r.height = Math.max(20, maxLines * 16 + 6);
   }
 
   sheet.columns = [
@@ -600,6 +620,19 @@ async function exportExcel(db, inputFilters, res) {
     { width: 28 }, // Supplier / Company
     { width: 12 }  // JC ID
   ];
+
+  sheet.autoFilter = {
+    from: 'A4',
+    to: `H${Math.max(4, rows.length + 4)}`
+  };
+  sheet.views = [{ state: 'frozen', ySplit: 4, zoomScale: 85 }];
+  sheet.pageSetup = {
+    orientation: 'landscape',
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+    printTitlesRow: '1:4'
+  };
 
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', 'attachment; filename=jc-report.xlsx');

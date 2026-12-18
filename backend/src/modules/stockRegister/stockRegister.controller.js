@@ -81,7 +81,8 @@ class StockRegisterController {
     try {
       const filters = {
         product_id: req.query.product_id,
-        date: req.query.date
+        date: req.query.date,
+        store_type: req.query.store_type || req.query.storeType
       };
       const data = await stockRegisterService.getReceivedStockDetails(req.dbPool, filters);
       const product = await stockRegisterService.getReceivedStockProduct(req.dbPool, filters.product_id);
@@ -96,7 +97,8 @@ class StockRegisterController {
     try {
       const filters = {
         product_id: req.query.product_id,
-        date: req.query.date
+        date: req.query.date,
+        store_type: req.query.store_type || req.query.storeType
       };
       const data = await stockRegisterService.getDispatchedStockDetails(req.dbPool, filters);
       res.json({ success: true, data });

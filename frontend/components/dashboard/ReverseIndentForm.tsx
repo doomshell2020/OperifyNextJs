@@ -86,8 +86,11 @@ export function ReverseIndentForm({ reverseId }: { reverseId?: string }) {
     event.preventDefault(); setError('');
     const action=(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') || 'finalize';
     if (!form.contract_id || !form.finishedproduct_id || !form.received_name.trim() || (!edit && !form.design_product_id)) {setError('Please fill all required fields.');return;}
-    if(!Number.isFinite(Number(form.finished_qty)) || Number(form.finished_qty)<=0) {setError('Received Qty must be greater than 0.');return;}
-    if(action==='finalize' && pending!=null && Number(form.finished_qty)>pending) {setError('Received Qty cannot exceed Design Sheet Qty.');return;}
+    const finishedQty = form.finished_qty === '' || form.finished_qty == null ? 0 : Number(form.finished_qty);
+    const hasRawQty = items.some((row) => Number(row.is_group) !== 1 && Number(row.quantity) > 0);
+    if (!Number.isFinite(finishedQty) || finishedQty < 0) {setError('Received Qty must be a valid non-negative number.');return;}
+    if (finishedQty <= 0 && !hasRawQty) {setError('Enter Received Qty or at least one Raw Material quantity.');return;}
+    if(action==='finalize' && pending!=null && finishedQty>0 && finishedQty>pending) {setError('Received Qty cannot exceed Design Sheet Qty.');return;}
     setSaving(true);
     try {
       const payload={...form,action,items:items.filter(row=>Number(row.is_group)!==1).map(row=>({item_id:row.item_id,quantity:row.quantity}))};
@@ -118,7 +121,7 @@ export function ReverseIndentForm({ reverseId }: { reverseId?: string }) {
           {(edit || form.design_product_id) && <div className="overflow-x-auto"><table className="w-full border-collapse text-sm"><thead className="bg-slate-200"><tr><th className="p-2 text-left">Semi-Finished Product *</th><th>UOM</th><th>Pending Qty</th><th>Received Qty *</th></tr></thead><tbody><tr>
             <td className="border p-2">{edit?<input readOnly className={fieldClass} value={form.product_name || ''} />:<select id="reverse-semi-product" required className={fieldClass} value={form.finishedproduct_id} onChange={e=>{setField('finishedproduct_id',e.target.value);setProductUom(semiProducts.find(row=>String(row.id)===e.target.value)?.uom || '');}}><option value="">-- Select Semi-Finished Product --</option>{semiProducts.map(row=><option key={row.id} value={row.id}>{row.item_name}</option>)}</select>}</td>
             <td className="border p-2">{productUom}</td><td className="border p-2">{pending==null?'N/A':formatQty(pending)}</td>
-            <td className="border p-2"><input required type="number" min="0.01" step="0.01" className={fieldClass} value={form.finished_qty} onChange={e=>setField('finished_qty',e.target.value)} /></td>
+            <td className="border p-2"><input type="number" min="0" step="0.01" className={fieldClass} value={form.finished_qty} onChange={e=>setField('finished_qty',e.target.value)} /></td>
           </tr></tbody></table>
           <table className="w-full border-collapse text-sm mt-4"><thead className="bg-slate-200"><tr><th className="p-2 text-left w-[55%]">Raw Material</th><th className="p-2 text-left">Received Qty</th><th>UOM</th><th></th></tr></thead><tbody>
             {items.map((row,index)=><tr key={`${row.item_id}-${index}`}><td className="border p-2">{Number(row.is_group)===1?<select className={fieldClass} value="" onChange={e=>addGroupItem(row,e.target.value)}><option value="">-- {row.category_name || row.item_name} --</option>{row.group_items?.map((child: any)=><option key={child.id} value={child.id}>{child.item_name}</option>)}</select>:row.item_name}</td>

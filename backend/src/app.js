@@ -67,6 +67,7 @@ app.use('/api/grn', grnRoutes);
 app.use('/api/stock-register', stockRegisterRoutes);
 app.use('/api/job-challan', jobChallanRoutes);
 app.use('/api/jc-receive', require('./modules/jobReceive/jobReceive.routes'));
+app.use('/api/job-work', require('./modules/jobWork/jobWork.routes'));
 app.use('/api/gatepass', require('./modules/gatepass/gatepass.routes'));
 app.use('/api/reverse-indent', require('./modules/reverseIndent/reverseIndent.routes'));
 app.use('/api/production-orders', require('./modules/productionOrder/productionOrder.routes'));

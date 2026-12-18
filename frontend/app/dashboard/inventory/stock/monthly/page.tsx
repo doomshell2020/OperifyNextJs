@@ -28,13 +28,18 @@ export default function MonthlyStockPage() {
   return <MonthlyStockReport key={`${user?.id}:${user?.db}`} company={user?.db || ''} />;
 }
 
+const formatStockQty = (value: number | string | undefined | null): string => {
+  const num = Number(value ?? 0);
+  return Number.isFinite(num) ? num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00';
+};
+
 function MonthlyStockReport({ company }: { company: string }) {
   const currentYear = Number(new Intl.DateTimeFormat('en-US',{year:'numeric',timeZone:'Asia/Kolkata'}).format(new Date()));
   const [year,setYear] = useState(String(currentYear));
   const [month,setMonth] = useState('');
   const [product,setProduct] = useState('');
   const [categories,setCategories] = useState<string[]>([]);
-  const [applied,setApplied] = useState<MonthlyStockFilters | null>(null);
+  const [applied,setApplied] = useState<MonthlyStockFilters | null>({ year: currentYear, month: '', product_id: '', category_ids: [] });
   const [page,setPage] = useState(1);
   const pageSize = LEGACY_LIST_LIMIT;
   const [error,setError] = useState('');
@@ -94,7 +99,7 @@ function MonthlyStockReport({ company }: { company: string }) {
             : applied && report.data?.data.length ? report.data.data.map((row,index) => <tr key={`${row.month}:${row.item_id}`} className="border-t border-slate-100 hover:bg-slate-50">
               <td className="p-3">{(page-1)*pageSize+index+1}</td><td className="p-3">{row.item_id}</td><td className="p-3 whitespace-nowrap" title={row.month}>{monthLabel(row.month)}</td>
               <td className="p-3">{row.item_name}</td><td className="p-3">{row.category_name}</td>
-              {[row.opening_stock,row.received_stock,row.dispatched_stock,row.closing_stock].map((value,column) => <td key={column} className="p-3 text-right tabular-nums">{formatQty(value)}</td>)}
+              {[row.opening_stock,row.received_stock,row.dispatched_stock,row.closing_stock].map((value,column) => <td key={column} className="p-3 text-right tabular-nums">{formatStockQty(value)}</td>)}
             </tr>) : <tr><td colSpan={headers.length} className="p-8 text-center">{applied ? 'No Record Found' : 'Select filters and search to view monthly stock.'}</td></tr>}</tbody>
         </table>
       </div>

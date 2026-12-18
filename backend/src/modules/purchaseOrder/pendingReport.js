@@ -156,7 +156,7 @@ function cells(row) {
 }
 const select = (db, sql, replacements, transaction) => db.query(sql, { replacements, type: QueryTypes.SELECT, transaction });
 async function rows(db, filters, limit, offset, transaction) {
-  return select(db, query(filters) + 'SELECT * FROM report ORDER BY id DESC,item_id ASC LIMIT :limit OFFSET :offset', { ...filters, limit, offset }, transaction);
+  return select(db, query(filters) + "SELECT * FROM report ORDER BY STR_TO_DATE(po_date, '%d-%m-%Y') DESC, id DESC, item_name ASC, item_id ASC LIMIT :limit OFFSET :offset", { ...filters, limit, offset }, transaction);
 }
 async function list(db, input) {
   const filters = validate(input), { page, limit, offset } = paginationInput(input, 'purchaseOrder');
@@ -175,10 +175,16 @@ async function exportExcel(db, input, output) {
     output.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     output.setHeader('Content-Disposition', 'attachment; filename=PO_Raw_Material_Pending.xlsx');
     const book = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: output, useStyles: true });
-    const sheet = book.addWorksheet('PO Pending', { views: [{ state: 'frozen', ySplit: 2 }] });
+    const sheet = book.addWorksheet('PO Pending', {
+      views: [{ state: 'frozen', xSplit: 3, ySplit: 2 }],
+      pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
+    });
     sheet.columns = [24,16,36,60,26,26,26,26].map(width => ({ width }));
-    sheet.mergeCells('A1:H1'); sheet.getCell('A1').value = TITLE; sheet.getRow(1).font = { bold: true, size: 14 }; sheet.getRow(1).commit();
-    const header = sheet.addRow(HEADERS); header.font = { bold: true }; header.commit();
+    const border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+    sheet.mergeCells('A1:H1'); sheet.getCell('A1').value = TITLE; sheet.getRow(1).font = { bold: true, size: 14 }; sheet.getRow(1).alignment = { horizontal: 'center', vertical: 'middle' }; sheet.getRow(1).commit();
+    const header = sheet.addRow(HEADERS); header.font = { bold: true }; header.alignment = { horizontal: 'center', vertical: 'middle' };
+    for (let col = 1; col <= 8; col++) header.getCell(col).border = border;
+    header.commit();
     let offset = 0, previous;
     while (batch.length) {
       for (const entry of batch) {
@@ -189,7 +195,13 @@ async function exportExcel(db, input, output) {
         // Explicit strings plus prefixing dangerous initial characters prevent
         // formula interpretation even in spreadsheet import/conversion tools.
         const row = sheet.addRow(values.map(value => /^[\s\u0000-\u001f]*[=+@-]/.test(value) && value !== '-' ? "'" + value : value));
-        row.alignment = { vertical: 'top', wrapText: true }; row.commit();
+        row.alignment = { vertical: 'top', wrapText: true };
+        for (let col = 1; col <= 8; col++) {
+          const cell = row.getCell(col);
+          cell.border = border;
+          if (col >= 5) cell.alignment = { horizontal: 'right', vertical: 'top', wrapText: true };
+        }
+        row.commit();
       }
       offset += batch.length;
       if (batch.length < 1000) break;

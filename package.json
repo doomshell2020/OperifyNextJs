@@ -9,6 +9,8 @@
     "deploy:frontend": "node scripts/deploy-frontend-local.cjs",
     "deploy:backend": "node scripts/deploy-backend-local.cjs",
     "deploy": "node scripts/deploy-frontend-local.cjs",
-    "ship": "node scripts/ship.cjs"
+    "ship": "node scripts/ship.cjs",
+    "ship:deploy": "node scripts/ship.cjs --deploy",
+    "prepare": "git config core.hooksPath .githooks || true"
   }
 }

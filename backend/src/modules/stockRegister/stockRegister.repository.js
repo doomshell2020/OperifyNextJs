@@ -159,6 +159,7 @@ class StockRegisterRepository {
         let openingStock = 0;
         let receivedStock = 0;
         let dispatchedStock = 0;
+        let purchaseReturn = 0;
 
         if (stockLookup[product.item_id]) {
           for (const row of stockLookup[product.item_id]) {
@@ -177,12 +178,16 @@ class StockRegisterRepository {
               }
             }
 
-            // Indent / Dispatched
+            // Indent / Dispatched & Purchase Return
             if (rules.DISPATCH_TYPES.includes(storeType)) {
               if (before) {
                 openingStock -= qty;
               } else if (movementDate === currDateStr) {
-                dispatchedStock += qty;
+                if (storeType === '4') {
+                  purchaseReturn += qty;
+                } else {
+                  dispatchedStock += qty;
+                }
               }
             }
           }
@@ -193,9 +198,10 @@ class StockRegisterRepository {
         openingStock = round(openingStock);
         receivedStock = round(receivedStock);
         dispatchedStock = round(dispatchedStock);
-        const closingStock = round(openingStock + receivedStock - dispatchedStock);
+        purchaseReturn = round(purchaseReturn);
+        const closingStock = round(openingStock + receivedStock - dispatchedStock - purchaseReturn);
 
-        if (openingStock === 0 && receivedStock === 0 && dispatchedStock === 0 && closingStock === 0) {
+        if (openingStock === 0 && receivedStock === 0 && dispatchedStock === 0 && purchaseReturn === 0 && closingStock === 0) {
           continue; // The current PHP skips rows with no stock or movements.
         }
 
@@ -209,6 +215,7 @@ class StockRegisterRepository {
           opening_stock: openingStock.toFixed(2),
           received_stock: receivedStock.toFixed(2),
           dispatched_stock: dispatchedStock.toFixed(2),
+          purchase_return: purchaseReturn.toFixed(2),
           closing_stock: closingStock.toFixed(2)
         });
       }
@@ -224,7 +231,18 @@ class StockRegisterRepository {
       SELECT
         sr.id,
         sr.store_type,
+        sr.reverse_id,
+        sr.contract_id,
+        sr.finishedproduct_id,
+        sr.sub_contractors_id,
+        sr.delivery_date,
+        sr.created,
         p.item_name,
+        c.title as contract_name,
+        fp.item_name as finished_product_name,
+        sc.name as sc_name,
+        sc.mobile as sc_mobile,
+        sc.email as sc_email,
         sr.po_id,
         po.added_time as po_date,
         po.is_revised,
@@ -239,6 +257,9 @@ class StockRegisterRepository {
         sr.issue_date
       FROM st_stock_register sr
       LEFT JOIN st_additem p ON sr.item_id = p.id
+      LEFT JOIN contracts c ON sr.contract_id = c.id
+      LEFT JOIN st_additem fp ON sr.finishedproduct_id = fp.id
+      LEFT JOIN sub_contractors sc ON sr.sub_contractors_id = sc.id
       LEFT JOIN st_goodsreceive gr ON sr.goods_id = gr.id
       LEFT JOIN st_purchaseorder po ON sr.purchaseorder_id = po.id
       LEFT JOIN vendors v ON gr.vendor_id = v.id
@@ -262,10 +283,19 @@ class StockRegisterRepository {
     return products[0] || null;
   }
 
-  async getDispatchedStockDetails(dbPool, { product_id, date }) {
+  async getDispatchedStockDetails(dbPool, { product_id, date, store_type }) {
+    const storeFilter = store_type === '2' || store_type === '4'
+      ? 'AND sr.store_type = :store_type'
+      : "AND sr.store_type IN ('2', '4')";
     const sql = `
       SELECT
+        sr.store_type,
         sr.indent_id,
+        sr.return_id,
+        sr.vendor_id,
+        sr.goods_id,
+        sr.po_id,
+        v.name as vendor_name,
         sr.quantity,
         sr.issue_date,
         sr.created,
@@ -275,17 +305,18 @@ class StockRegisterRepository {
         sc.email as subcontractor_email,
         i.indent_status
       FROM st_stock_register sr
+      LEFT JOIN vendors v ON sr.vendor_id = v.id
       LEFT JOIN sub_contractors sc ON sr.sub_contractors_id = sc.id
       LEFT JOIN st_indentmaster i ON i.id=(SELECT j.id FROM st_indentmaster j WHERE j.indent_id=sr.indent_id AND j.item_id=sr.item_id ORDER BY j.id DESC LIMIT 1)
       WHERE sr.item_id = :product_id
-        AND sr.store_type IN ('2', '4')
+        ${storeFilter}
         AND sr.status != 'N'
         AND DATE(COALESCE(sr.issue_date, sr.created)) = :date
       ORDER BY sr.id DESC
     `;
 
     return await dbPool.query(sql, {
-      replacements: { product_id, date },
+      replacements: { product_id, date, ...(store_type ? { store_type } : {}) },
       type: QueryTypes.SELECT
     });
   }
